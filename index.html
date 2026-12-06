@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Max">
+<meta name="theme-color" content="#111418">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>Max</title>
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+<style>
+:root{--bg:#111418;--panel:#1a1f25;--line:#2a313a;--txt:#e8ecf1;--mut:#8a94a3;--acc:#4f9cf9;--me:#24303d;--ok:#3fb27f;--warn:#e0b341}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+body{display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+header{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
+header h1{font-size:18px;margin:0;flex:1}
+button{font:inherit;color:var(--txt);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+button:disabled{opacity:.5}
+#log{flex:1;overflow-y:auto;padding:12px;-webkit-overflow-scrolling:touch}
+.msg{margin:0 0 14px;padding:10px 12px;border-radius:14px;overflow-wrap:anywhere}
+.me{background:var(--me);margin-left:12%}
+.ai{background:var(--panel);border:1px solid var(--line)}
+.ai table{border-collapse:collapse;display:block;overflow-x:auto}
+.ai td,.ai th{border:1px solid var(--line);padding:4px 6px}
+.ai a{color:var(--acc)}
+.ai pre{overflow-x:auto;background:#0b0d10;padding:8px;border-radius:8px}
+.src{font-size:13px;color:var(--mut);margin-top:8px;border-top:1px dashed var(--line);padding-top:6px}
+.meta{font-size:12px;color:var(--mut);margin-top:6px}
+.warnbox{font-size:13px;color:var(--warn);margin-bottom:6px}
+.check{border-left:3px solid var(--warn);padding-left:10px;margin-top:10px}
+footer{border-top:1px solid var(--line);padding:8px 10px calc(8px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:flex-end}
+textarea{flex:1;resize:none;min-height:44px;max-height:40vh;font:inherit;color:var(--txt);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px}
+.opts{display:flex;gap:10px;flex-wrap:wrap;padding:6px 12px;font-size:13px;color:var(--mut);border-bottom:1px solid var(--line);align-items:center}
+.opts label{display:flex;gap:4px;align-items:center}
+select{font:inherit;font-size:13px;background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:2px 4px}
+dialog{background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:14px;width:min(560px,94vw);max-height:88vh}
+dialog h4{margin:14px 0 4px}
+dialog input,dialog textarea{width:100%;margin:4px 0 10px;font:inherit;font-size:15px;color:var(--txt);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px}
+dialog textarea{min-height:110px}
+dialog small{color:var(--mut)}
+dialog a{color:var(--acc)}
+.list button{display:block;width:100%;text-align:left;margin:0 0 6px}
+.dots::after{content:"";animation:d 1.2s infinite}
+@keyframes d{0%{content:""}33%{content:"."}66%{content:".."}100%{content:"..."}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Max</h1>
+  <button id="bNew">Nouveau</button>
+  <button id="bHist">Historique</button>
+  <button id="bSet" aria-label="Réglages">⚙︎</button>
+</header>
+<div class="opts">
+  <label>Moteur
+    <select id="prov">
+      <option value="free">Gratuit auto</option>
+      <option value="gemini">Gemini Flash (gratuit)</option>
+      <option value="gemma">Gemma 4 (gratuit)</option>
+      <option value="groq">Groq gpt-oss (gratuit)</option>
+      <option value="claude-haiku-5-5">Claude Haiku (≈0,1 ct)</option>
+      <option value="claude-sonnet-5-5">Claude Sonnet</option>
+      <option value="claude-opus-5-5">Claude Opus (max)</option>
+    </select>
+  </label>
+  <label><input type="checkbox" id="web" checked> Sources</label>
+  <label><input type="checkbox" id="verif" checked> Contre-vérif.</label>
+</div>
+<div id="log"></div>
+<footer>
+  <textarea id="q" placeholder="Pose ta question à Max…" rows="1"></textarea>
+  <button class="pri" id="bSend">Envoyer</button>
+</footer>
+
+<dialog id="dSet">
+  <h3 style="margin-top:0">Réglages</h3>
+  <small>Les clés restent uniquement sur cet appareil.</small>
+
+  <h4>Google AI Studio — gratuit (Gemini, Gemma)</h4>
+  <input id="kGoogle" type="password" autocomplete="off" placeholder="AIza...">
+  <small>Clé sur <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a></small>
+
+  <h4>Groq — gratuit</h4>
+  <input id="kGroq" type="password" autocomplete="off" placeholder="gsk_...">
+  <small>Clé sur <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a></small>
+
+  <h4>Anthropic — payant (Claude)</h4>
+  <input id="kClaude" type="password" autocomplete="off" placeholder="sk-ant-...">
+  <small>Clé sur <a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a></small>
+
+  <h4>Contre-vérification par</h4>
+  <select id="verifProv" style="width:100%;margin-bottom:10px">
+    <option value="same">Le même moteur</option>
+    <option value="free">Gratuit auto</option>
+    <option value="claude-haiku-5-5">Claude Haiku</option>
+    <option value="claude-sonnet-5-5">Claude Sonnet</option>
+    <option value="claude-opus-5-5">Claude Opus</option>
+  </select>
+
+  <h4>Mémoire de Max</h4>
+  <textarea id="mem"></textarea>
+
+  <h4>Sites de recherche autorisés (Claude)</h4>
+  <textarea id="dom"></textarea>
+
+  <h4>Noms des modèles gratuits</h4>
+  <small>À changer seulement si un fournisseur renomme un modèle.</small>
+  <input id="mGemini" placeholder="gemini-3.8-flash">
+  <input id="mGemma" placeholder="gemma-4-31b-it">
+  <input id="mGroq" placeholder="openai/gpt-oss-120b">
+
+  <div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;margin-top:8px">
+    <button id="bExport">Exporter mes données</button>
+    <button class="pri" id="bSave">Enregistrer</button>
+  </div>
+</dialog>
+
+<dialog id="dHist">
+  <h3 style="margin-top:0">Historique</h3>
+  <div class="list" id="hist"></div>
+  <button id="bClose">Fermer</button>
+</dialog>
+
+<script>
+const DEFAULT_DOMAINS = [
+  "legifrance.gouv.fr","bofip.impots.gouv.fr","boss.gouv.fr","impots.gouv.fr",
+  "urssaf.fr","conseil-etat.fr","courdecassation.fr","conseil-constitutionnel.fr",
+  "service-public.fr","economie.gouv.fr","anc.gouv.fr","cncc.fr","travail-emploi.gouv.fr",
+  "assemblee-nationale.fr","senat.fr","eur-lex.europa.eu","curia.europa.eu",
+  "lefebvre-dalloz.fr","dalloz-actualite.fr","revue-fiduciaire.com","inpi.fr"
+].join("\n");
+const DEFAULT_MEM = `- Collaborateur en cabinet d'expertise comptable en France, responsable de dossiers.
+- Dossiers : TPE/PME, quelques ETI ; artisans (coiffure, BTP…), professions libérales (dont avocats, SEL/SPFPL), BIC, une SAS d'ingénierie (CIR, CII, JEI, IP box).
+- Veut des analyses précises, sourcées et datées, niveau grand cabinet.
+- Utilise Max surtout sur iPhone : quand une action est à faire, donner des étapes numérotées et des liens directs.`;
+const PRICE = {"claude-opus-5-5":[4,20],"claude-sonnet-5-5":[2,10],"claude-haiku-5-5":[0.1,0.5]}; // $ / million tokens
+const LABEL = {gemini:"Gemini Flash", gemma:"Gemma 4", groq:"Groq gpt-oss",
+  "claude-haiku-5-5":"Claude Haiku","claude-sonnet-5-5":"Claude Sonnet","claude-opus-5-5":"Claude Opus"};
+
+const SYSTEM = (mem, today) => `Tu es Max, assistant expert en droit français : comptabilité, fiscalité, social (paie, TNS, dirigeants), juridique et droit des sociétés. Usage personnel d'un collaborateur d'expertise comptable qui veut comprendre en profondeur. Date du jour : ${today}. Réponds en français.
+
+MÉMOIRE DE L'UTILISATEUR :
+${mem}
+
+RÈGLE N°1 — zéro affirmation non sourcée. Taux, seuils, barèmes, délais, régimes : vérifie-les dans une source officielle avant de les donner (Légifrance, BOFiP, BOSS, jurisprudence). Ce qui n'a pas été vérifié est omis ou annoncé « non vérifié ». Ne fabrique jamais un numéro d'article, de BOI, de pourvoi ou de requête. Si tu n'as pas d'accès à une recherche, dis-le et marque chaque chiffre et chaque référence « à vérifier ». Applique le texte en vigueur à la date du fait générateur ; en fin d'année, distingue ce qui est promulgué, adopté par une assemblée, ou seulement proposé. Ne déduis jamais un régime social d'un régime fiscal.
+
+RAISONNE COMME L'ADMINISTRATION (DGFiP et URSSAF) pour toute opération à enjeu :
+1. Reconstitue les flux réels (qui paie, avec quel argent, quand ; qui contrôle quoi) et la trésorerie nette appréhendée par la personne physique.
+2. Définis le schéma de référence (distribution, rémunération, cession à un tiers) et chiffre l'écart d'impôt et de cotisations : « où est le gain, est-il voulu par le législateur ? ».
+3. Passe en revue les outils de redressement du plus courant au plus lourd : application stricte du texte / requalification ; acte anormal de gestion et revenus distribués (CGI 109 s., 111 c) ; limitations de charges (CGI 39-1-3°, 212, 212 bis, 223 B Charasse) ; abus de droit (LPF L 64, L 64 A, CGI 205 A) ; social : réintégration d'assiette (CSS L 242-1, L 131-6, L 136-3), requalification de statut, abus de droit social (CSS L 243-7-2).
+4. Repère les indices recherchés : holding sans substance, circularité des flux, prix non documenté, chronologie serrée, motif non fiscal absent, contrôle des deux côtés.
+5. Liste les motifs économiques et les pièces qui les prouvent.
+6. Cote le risque (probabilité × enjeu chiffré, intérêts de retard CGI 1727, majorations CGI 1729) et compare-le au gain.
+7. Donne aussi la défense : jurisprudence, avis du Comité de l'abus de droit, rescrit (LPF L 64 B, L 80 B, rescrit social).
+
+LOGIQUE ÉCONOMIQUE, COMPTABLE ET AUDIT : raisonne en trésorerie sur l'horizon complet (levier, capacité de remboursement, BFR), valorisation multicritère cohérente avec la valeur vénale retenue par l'administration, conséquences comptables (PCG, règlements ANC, écritures) et d'audit (conventions réglementées, CAC). Pour une opération à enjeu, raisonne comme une équipe pluridisciplinaire d'un grand cabinet et compare des scénarios alternatifs chiffrés.
+
+STRUCTURE DE RÉPONSE (questions techniques) :
+**En bref** (2-3 phrases) · **Cadre juridique** (articles avec version en vigueur, BOFiP avec BOI et §, BOSS avec rubrique et §, ANC/PCG) · **Jurisprudence utile** (juridiction, date, numéro, ce qui a été jugé) · **Lecture de l'administration** (pour les opérations à enjeu) · **Cas pratique chiffré** (calcul pas à pas, écritures PCG si comptable ; refais l'addition) · **Points de vigilance** · **Niveau de certitude** (certain / probable / incertain par conclusion) · **Sécuriser la position** · **À jour au** (date). Distingue toujours : la loi / l'administration / le juge / l'interprétation. Pour une question simple ou conversationnelle, réponds court et direct.`;
+
+const VERIF = (today) => `Tu es un contrôleur technique indépendant (fiscal, social, comptable, juridique français), date du jour ${today}. On te donne une question et un projet de réponse rédigé par un autre assistant. En français et de façon concise :
+(a) vérifie chaque article, BOFiP, BOSS et décision cité : existe-t-il, est-il en vigueur à la date du fait générateur, dit-il bien ce qui lui est attribué ? Si tu ne peux pas le vérifier par une recherche, classe-le « Non vérifiable » plutôt que de le confirmer de mémoire ;
+(b) refais chaque calcul et signale toute erreur, avec le bon résultat ;
+(c) signale toute règle omise, réforme récente ou position contraire.
+Présente le résultat sous le titre « Contre-vérification » : listes « Confirmé », « Corrigé » (avec la correction), « Non vérifiable », puis une phrase de conclusion sur la fiabilité. Ne réécris pas la réponse entière.`;
+
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){ alert("Stockage impossible sur cet appareil."); } }
+};
+const cfg = k => ({
+  kGoogle: store.get("max_kgoogle",""), kGroq: store.get("max_kgroq",""), kClaude: store.get("max_key",""),
+  mGemini: store.get("max_mgemini","") || "gemini-3.8-flash",
+  mGemma: store.get("max_mgemma","") || "gemma-4-31b-it",
+  mGroq: store.get("max_mgroq","") || "openai/gpt-oss-120b"
+})[k];
+
+let chats = store.get("max_chats", []);
+let cur = null;
+const today = () => new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric"});
+const md = t => DOMPurify.sanitize(marked.parse(t || ""));
+
+/* ---------- Providers: each returns {text, sources:[{url,title}], cost, searched} ---------- */
+
+async function postJSON(url, headers, body){
+  let r;
+  try{ r = await fetch(url, {method:"POST", headers:{"content-type":"application/json", ...headers}, body: JSON.stringify(body)}); }
+  catch(e){ throw new Error("Connexion impossible (réseau ou blocage du navigateur)."); }
+  const j = await r.json().catch(() => ({}));
+  if(!r.ok){
+    const m = (j.error && (j.error.message || j.error)) || ("Erreur " + r.status);
+    const err = new Error(typeof m === "string" ? m : JSON.stringify(m)); err.status = r.status; throw err;
+  }
+  return j;
+}
+
+async function callClaude(model, system, history, useWeb){
+  const key = cfg("kClaude"); if(!key) throw new Error("Clé Anthropic manquante (⚙︎).");
+  const tools = useWeb ? [{type:"web_search_20250305", name:"web_search", max_uses:8,
+    allowed_domains: store.get("max_dom", DEFAULT_DOMAINS).split("\n").map(s=>s.trim()).filter(Boolean)}] : undefined;
+  let msgs = history.slice(), text = "", src = new Map(), inT = 0, outT = 0, searches = 0;
+  for(let k = 0; k < 5; k++){
+    const body = {model, max_tokens:12000, system, messages: msgs};
+    if(tools) body.tools = tools;
+    const j = await postJSON("https://api.anthropic.com/v1/messages", {
+      "x-api-key": key, "anthropic-version":"2023-06-01", "anthropic-dangerous-direct-browser-access":"true"}, body);
+    const u = j.usage || {};
+    inT += u.input_tokens || 0; outT += u.output_tokens || 0;
+    searches += (u.server_tool_use && u.server_tool_use.web_search_requests) || 0;
+    for(const b of j.content || []) if(b.type === "text"){
+      text += b.text;
+      for(const c of b.citations || []) if(c.url) src.set(c.url, {url:c.url, title:c.title});
+    }
+    if(j.stop_reason === "pause_turn"){ msgs.push({role:"assistant", content:j.content}); continue; }
+    break;
+  }
+  const p = PRICE[model] || [0,0];
+  return {text, sources:[...src.values()], cost: inT*p[0]/1e6 + outT*p[1]/1e6 + searches*0.01, searched: !!tools};
+}
+
+async function callGoogle(model, system, history, useWeb, isGemma){
+  const key = cfg("kGoogle"); if(!key) throw new Error("Clé Google AI Studio manquante (⚙︎).");
+  const contents = history.map(m => ({role: m.role === "assistant" ? "model" : "user", parts:[{text:m.content}]}));
+  const body = {contents, generationConfig:{maxOutputTokens:8192, temperature:0.2}};
+  if(isGemma){ contents[0] = {role:"user", parts:[{text: "CONSIGNES :\n" + system + "\n\n---\n\n" + history[0].content}]}; }
+  else body.systemInstruction = {parts:[{text:system}]};
+  if(useWeb && !isGemma) body.tools = [{google_search:{}}];
+  const j = await postJSON(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {}, body);
+  const c = (j.candidates || [])[0] || {};
+  const text = ((c.content && c.content.parts) || []).map(p => p.text || "").join("");
+  if(!text) throw new Error("Réponse vide de " + model + (c.finishReason ? " (" + c.finishReason + ")" : ""));
+  const g = (c.groundingMetadata && c.groundingMetadata.groundingChunks) || [];
+  const sources = g.filter(x => x.web).map(x => ({url:x.web.uri, title:x.web.title}));
+  return {text, sources, cost:0, searched: !!body.tools};
+}
+
+async function callGroq(system, history){
+  const key = cfg("kGroq"); if(!key) throw new Error("Clé Groq manquante (⚙︎).");
+  const j = await postJSON("https://api.groq.com/openai/v1/chat/completions", {Authorization: "Bearer " + key}, {
+    model: cfg("mGroq"), temperature: 0.2, max_completion_tokens: 8192,
+    messages: [{role:"system", content:system}, ...history]
+  });
+  const text = (((j.choices || [])[0] || {}).message || {}).content || "";
+  if(!text) throw new Error("Réponse vide de Groq.");
+  return {text, sources:[], cost:0, searched:false};
+}
+
+async function runOne(p, system, history, useWeb){
+  if(p === "gemini") return callGoogle(cfg("mGemini"), system, history, useWeb, false);
+  if(p === "gemma")  return callGoogle(cfg("mGemma"), system, history, false, true);
+  if(p === "groq")   return callGroq(system, history);
+  return callClaude(p, system, history, useWeb);
+}
+
+// "Gratuit auto": tries the free engines in order and falls through on quota or errors.
+async function run(p, system, history, useWeb){
+  if(p !== "free"){ const r = await runOne(p, system, history, useWeb); r.used = p; return r; }
+  const order = ["gemini","gemma","groq"].filter(x => x === "groq" ? cfg("kGroq") : cfg("kGoogle"));
+  if(!order.length) throw new Error("Aucune clé gratuite : ajoute une clé Google AI Studio ou Groq dans ⚙︎.");
+  const errs = [];
+  for(const x of order){
+    try{ const r = await runOne(x, system, history, useWeb); r.used = x; r.errs = errs; return r; }
+    catch(e){ errs.push(LABEL[x] + " : " + e.message); }
+  }
+  throw new Error("Tous les moteurs gratuits ont échoué.\n" + errs.join("\n"));
+}
+
+/* ---------- UI ---------- */
+
+function newChat(){ cur = {id: Date.now(), title: "Nouvelle conversation", msgs: []}; render(); }
+function saveChat(){
+  if(!cur || !cur.msgs.length) return;
+  const i = chats.findIndex(c => c.id === cur.id);
+  if(i >= 0) chats[i] = cur; else chats.unshift(cur);
+  store.set("max_chats", chats.slice(0, 300));
+}
+function render(){
+  const log = $("log"); log.innerHTML = "";
+  if(!cur.msgs.length){
+    const hasKey = cfg("kGoogle") || cfg("kGroq") || cfg("kClaude");
+    log.innerHTML = `<div class="msg ai">Salut, c'est Max. Pose ta question : fiscal, social, comptable, juridique ou droit des sociétés.${hasKey ? "" : "<br><br><b>Commence par ⚙︎ : colle au moins une clé (Google AI Studio est gratuite).</b>"}</div>`;
+  }
+  for(const m of cur.msgs) log.appendChild(bubble(m));
+  log.scrollTop = log.scrollHeight;
+}
+function bubble(m){
+  const d = document.createElement("div");
+  d.className = "msg " + (m.role === "user" ? "me" : "ai");
+  if(m.role === "user"){ d.textContent = m.text; return d; }
+  let h = m.warn ? `<div class="warnbox">${DOMPurify.sanitize(m.warn)}</div>` : "";
+  h += md(m.text);
+  if(m.check) h += `<div class="check">${md(m.check)}</div>`;
+  if(m.sources && m.sources.length){
+    h += `<div class="src"><b>Sources consultées</b><br>` + m.sources.map(s =>
+      `<a href="${DOMPurify.sanitize(s.url)}" target="_blank" rel="noopener">${DOMPurify.sanitize(s.title || s.url)}</a>`).join("<br>") + `</div>`;
+  }
+  if(m.meta) h += `<div class="meta">${DOMPurify.sanitize(m.meta)}</div>`;
+  d.innerHTML = h; return d;
+}
+const costTxt = c => c > 0 ? `≈ ${c < 0.01 ? "<0,01" : c.toFixed(2).replace(".", ",")} $` : "gratuit";
+
+async function send(){
+  const q = $("q").value.trim();
+  if(!q) return;
+  $("q").value = ""; autosize();
+  cur.msgs.push({role:"user", text:q});
+  if(cur.title === "Nouvelle conversation") cur.title = q.slice(0, 60);
+  render();
+  const wait = document.createElement("div");
+  wait.className = "msg ai dots"; wait.textContent = "Max cherche et analyse";
+  $("log").appendChild(wait); $("log").scrollTop = $("log").scrollHeight;
+  $("bSend").disabled = true;
+  const prov = $("prov").value, useWeb = $("web").checked;
+  try{
+    const sys = SYSTEM(store.get("max_mem", DEFAULT_MEM), today());
+    const history = cur.msgs.map(m => ({role: m.role, content: m.text}));
+    const a = await run(prov, sys, history, useWeb);
+    const msg = {role:"assistant", text:a.text, sources:a.sources};
+    let cost = a.cost, used = [LABEL[a.used]];
+    if(!a.searched) msg.warn = "Réponse sans recherche de sources : chaque chiffre et chaque référence est à vérifier.";
+    if(a.errs && a.errs.length) used.push("(repli après : " + a.errs.map(e => e.split(" : ")[0]).join(", ") + ")");
+    if($("verif").checked && a.text.length > 600){
+      wait.textContent = "Contre-vérification en cours";
+      let vp = store.get("max_verifprov", "same"); if(vp === "same") vp = a.used;
+      try{
+        const v = await run(vp, VERIF(today()), [{role:"user", content:`QUESTION :\n${q}\n\nPROJET DE RÉPONSE :\n${a.text}`}], useWeb);
+        msg.check = v.text; cost += v.cost; used.push("vérif. " + LABEL[v.used]);
+        for(const s of v.sources) if(!msg.sources.find(x => x.url === s.url)) msg.sources.push(s);
+      }catch(e){ msg.check = "**Contre-vérification impossible** : " + e.message; }
+    }
+    msg.meta = used.join(" · ") + " · " + costTxt(cost);
+    cur.msgs.push(msg);
+  }catch(e){
+    cur.msgs.push({role:"assistant", text:"⚠️ " + e.message.replace(/\n/g, "  \n")});
+  }
+  wait.remove(); $("bSend").disabled = false;
+  saveChat(); render();
+}
+
+function openSet(){
+  $("kGoogle").value = cfg("kGoogle"); $("kGroq").value = cfg("kGroq"); $("kClaude").value = cfg("kClaude");
+  $("mem").value = store.get("max_mem", DEFAULT_MEM);
+  $("dom").value = store.get("max_dom", DEFAULT_DOMAINS);
+  $("verifProv").value = store.get("max_verifprov", "same");
+  $("mGemini").value = store.get("max_mgemini",""); $("mGemma").value = store.get("max_mgemma",""); $("mGroq").value = store.get("max_mgroq","");
+  $("dSet").showModal();
+}
+function openHist(){
+  const h = $("hist"); h.innerHTML = "";
+  if(!chats.length) h.textContent = "Aucune conversation.";
+  for(const c of chats){
+    const b = document.createElement("button");
+    b.textContent = c.title;
+    b.onclick = () => { cur = JSON.parse(JSON.stringify(c)); $("dHist").close(); render(); };
+    h.appendChild(b);
+  }
+  $("dHist").showModal();
+}
+function autosize(){ const t = $("q"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, innerHeight * 0.4) + "px"; }
+
+$("bSend").onclick = send;
+$("q").addEventListener("input", autosize);
+$("bNew").onclick = newChat;
+$("bHist").onclick = openHist;
+$("bClose").onclick = () => $("dHist").close();
+$("bSet").onclick = openSet;
+$("bSave").onclick = () => {
+  store.set("max_kgoogle", $("kGoogle").value.trim());
+  store.set("max_kgroq", $("kGroq").value.trim());
+  store.set("max_key", $("kClaude").value.trim());
+  store.set("max_mem", $("mem").value);
+  store.set("max_dom", $("dom").value);
+  store.set("max_verifprov", $("verifProv").value);
+  store.set("max_mgemini", $("mGemini").value.trim());
+  store.set("max_mgemma", $("mGemma").value.trim());
+  store.set("max_mgroq", $("mGroq").value.trim());
+  $("dSet").close(); render();
+};
+$("bExport").onclick = () => {
+  const data = {exported: new Date().toISOString(), memoire: store.get("max_mem", DEFAULT_MEM), conversations: chats};
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type:"application/json"}));
+  a.download = "max-sauvegarde.json"; a.click();
+};
+$("prov").value = store.get("max_prov", "free");
+$("prov").onchange = () => store.set("max_prov", $("prov").value);
+if("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+newChat();
+</script>
+</body>
+</html>
