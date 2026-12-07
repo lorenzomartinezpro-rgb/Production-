@@ -306,9 +306,39 @@ async function run(p, system, history, useWeb){
 function newChat(){ cur = {id: Date.now(), title: "Nouvelle conversation", msgs: []}; render(); }
 function saveChat(){
   if(!cur || !cur.msgs.length) return;
-  const i = chats.findIndex(c => c.id === cur.id);
+  const i = chats.findIndex(c => String(c.id) === String(cur.id));
   if(i >= 0) chats[i] = cur; else chats.unshift(cur);
-  store.set("max_chats", chats.slice(0, 300));
+  chats = chats.slice(0, 300);
+  store.set("max_chats", chats);
+  syncChatToCloud(cur).catch(e => console.warn("MAX cloud sync:", e.message));
+}
+async function maxRequest(path, method="GET", body){
+  const base=store.get("max_api_url","").replace(/\\/$/,"");
+  const password=store.get("max_api_password","");
+  if(!base || !password) throw new Error("API MAX non configurée.");
+  let response;
+  try{
+    response=await fetch(base+path,{method,headers:{"Content-Type":"application/json","Authorization":"Bearer "+password},...(body?{body:JSON.stringify(body)}:{})});
+  }catch(e){throw new Error("Connexion au serveur MAX impossible.");}
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok) throw new Error(data.error||("Erreur serveur "+response.status));
+  return data;
+}
+async function syncChatToCloud(chat){
+  if(!chat || !chat.msgs || !chat.msgs.length || !store.get("max_api_url","") || !store.get("max_api_password","")) return;
+  await maxRequest("/api/conversations","POST",{id:String(chat.id),title:chat.title,messages:chat.msgs.map(m=>({role:m.role,content:m.text}))});
+}
+async function loadCloudChats(){
+  if(!store.get("max_api_url","") || !store.get("max_api_password","")) return;
+  const data=await maxRequest("/api/conversations");
+  const cloud=await Promise.all((data.conversations||[]).map(async item=>{
+    const detail=await maxRequest("/api/conversations/"+encodeURIComponent(item.id));
+    return {id:String(item.id),title:item.title||"Conversation",msgs:(detail.messages||[]).map(m=>({role:m.role,text:m.content}))};
+  }));
+  const byId=new Map(chats.map(chat=>[String(chat.id),chat]));
+  for(const chat of cloud) if(!byId.has(String(chat.id))) byId.set(String(chat.id),chat);
+  chats=[...byId.values()].sort((a,b)=>Number(b.id)-Number(a.id)).slice(0,300);
+  store.set("max_chats",chats);
 }
 function render(){
   const log = $("log"); log.innerHTML = "";
@@ -350,7 +380,8 @@ async function send(){
   try{
     const sys = SYSTEM(store.get("max_mem", DEFAULT_MEM), today());
     const history = cur.msgs.map(m => ({role: m.role, content: m.text}));
-    const a = cfg("apiUrl") ? await callMaxAPI(sys, history, prov === "free" ? ["gemini","groq"] : [prov === "claude-haiku-5-5" || prov === "claude-sonnet-5-5" || prov === "claude-opus-5-5" ? "anthropic" : prov]) : (prov === "free" ? await runMulti(sys, history, useWeb) : await run(prov, sys, history, useWeb));
+    const apiProviders = prov === "free" ? ["gemini","groq"] : (prov.startsWith("claude-") ? ["anthropic"] : [prov]);
+    const a = cfg("apiUrl") ? await callMaxAPI(sys, history, apiProviders) : (prov === "free" ? await runMulti(sys, history, useWeb) : await run(prov, sys, history, useWeb));
     const msg = {role:"assistant", text:a.text, sources:a.sources};
     let cost = a.cost, used = [LABEL[a.used] || a.used];
     if(!a.searched) msg.warn = "Réponse sans recherche de sources : chaque chiffre et chaque référence est à vérifier.";
@@ -425,6 +456,7 @@ $("prov").value = store.get("max_prov", "free");
 $("prov").onchange = () => store.set("max_prov", $("prov").value);
 if("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 newChat();
+loadCloudChats().catch(e=>console.warn("Chargement mémoire cloud:",e.message));
 </script>
 </body>
 </html>
