@@ -259,7 +259,7 @@ async function callGroq(system, history){
 }
 
 async function callMaxAPI(system, history, providers){
-  const base=store.get("max_api_url","").replace(/\\/$/,"");
+  const base=store.get("max_api_url","").replace(/\/$/,"");
   const password=store.get("max_api_password","");
   if(!base||!password) throw new Error("Renseigne l’URL API MAX et le mot de passe dans Réglages.");
   const response=await postJSON(base+"/api/chat",{Authorization:"Bearer "+password},{messages:[{role:"system",content:system},...history],providers});
@@ -313,7 +313,7 @@ function saveChat(){
   syncChatToCloud(cur).catch(e => console.warn("MAX cloud sync:", e.message));
 }
 async function maxRequest(path, method="GET", body){
-  const base=store.get("max_api_url","").replace(/\\/$/,"");
+  const base=store.get("max_api_url","").replace(/\/$/,"");
   const password=store.get("max_api_password","");
   if(!base || !password) throw new Error("API MAX non configurée.");
   let response;
