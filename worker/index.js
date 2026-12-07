@@ -35,6 +35,8 @@ export default {async fetch(request,env){
  if(request.method==="OPTIONS")return new Response(null,{headers});
  const url=new URL(request.url);
  if(!url.pathname.startsWith("/api/"))return json({ok:true,name:"MAX API"},200,headers);
+ // Diagnostic public : expose uniquement la présence des services, jamais les secrets.
+ if(url.pathname==="/api/health")return json({ok:true,storage:!!env.DB,providers:{gemini:!!env.GOOGLE_API_KEY,groq:!!env.GROQ_API_KEY,anthropic:!!env.ANTHROPIC_API_KEY}},200,headers);
  if(!authorized(request,env))return json({error:"Accès refusé. Mot de passe MAX incorrect."},401,headers);
  try{
   if(url.pathname==="/api/health")return json({ok:true,storage:!!env.DB,providers:{gemini:!!env.GOOGLE_API_KEY,groq:!!env.GROQ_API_KEY,anthropic:!!env.ANTHROPIC_API_KEY}},200,headers);
