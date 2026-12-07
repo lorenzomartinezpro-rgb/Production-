@@ -374,6 +374,7 @@ async function send(){
 }
 
 function openSet(){
+  $("apiUrl").value = store.get("max_api_url", ""); $("apiPassword").value = store.get("max_api_password", "");
   $("kGoogle").value = cfg("kGoogle"); $("kGroq").value = cfg("kGroq"); $("kClaude").value = cfg("kClaude");
   $("mem").value = store.get("max_mem", DEFAULT_MEM);
   $("dom").value = store.get("max_dom", DEFAULT_DOMAINS);
