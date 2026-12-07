@@ -9,8 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="Max">
 <meta name="theme-color" content="#111418">
 <link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon-180.png">
-<link rel="icon" href="icon-192.png">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
 <title>Max</title>
 <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
@@ -278,6 +277,18 @@ async function runOne(p, system, history, useWeb){
 }
 
 // "Gratuit auto": tries the free engines in order and falls through on quota or errors.
+async function runMulti(system, history, useWeb){
+  const tasks = [];
+  if(cfg("kGoogle")) tasks.push(runOne("gemini", system, history, useWeb).then(r=>({provider:"gemini",...r})).catch(e=>({provider:"gemini",error:e.message})));
+  if(cfg("kGroq")) tasks.push(runOne("groq", system, history, false).then(r=>({provider:"groq",...r})).catch(e=>({provider:"groq",error:e.message})));
+  if(!tasks.length) throw new Error("Ajoute au moins une clé gratuite Google AI Studio ou Groq dans Réglages.");
+  const results = await Promise.all(tasks);
+  const good = results.filter(r=>r.text);
+  if(!good.length) throw new Error(results.map(r=>LABEL[r.provider]+ " : "+r.error).join("\\n"));
+  const failures = results.filter(r=>r.error);
+  return {text:good.map(r=>"## "+LABEL[r.provider]+"\\n\\n"+r.text).join("\\n\\n---\\n\\n"),sources:good.flatMap(r=>r.sources||[]),used:good.map(r=>r.provider).join("+"),providers:good.map(r=>r.provider),searched:good.some(r=>r.searched),cost:good.reduce((n,r)=>n+(r.cost||0),0),errs:failures.map(r=>LABEL[r.provider]+" : "+r.error)};
+}
+
 async function run(p, system, history, useWeb){
   if(p !== "free"){ const r = await runOne(p, system, history, useWeb); r.used = p; return r; }
   const order = ["gemini","gemma","groq"].filter(x => x === "groq" ? cfg("kGroq") : cfg("kGoogle"));
@@ -339,14 +350,14 @@ async function send(){
   try{
     const sys = SYSTEM(store.get("max_mem", DEFAULT_MEM), today());
     const history = cur.msgs.map(m => ({role: m.role, content: m.text}));
-    const a = cfg("apiUrl") ? await callMaxAPI(sys, history, prov === "free" ? ["gemini","groq"] : [prov === "claude-haiku-5-5" || prov === "claude-sonnet-5-5" || prov === "claude-opus-5-5" ? "anthropic" : prov]) : await run(prov, sys, history, useWeb);
+    const a = cfg("apiUrl") ? await callMaxAPI(sys, history, prov === "free" ? ["gemini","groq"] : [prov === "claude-haiku-5-5" || prov === "claude-sonnet-5-5" || prov === "claude-opus-5-5" ? "anthropic" : prov]) : (prov === "free" ? await runMulti(sys, history, useWeb) : await run(prov, sys, history, useWeb));
     const msg = {role:"assistant", text:a.text, sources:a.sources};
     let cost = a.cost, used = [LABEL[a.used] || a.used];
     if(!a.searched) msg.warn = "Réponse sans recherche de sources : chaque chiffre et chaque référence est à vérifier.";
-    if(a.errs && a.errs.length) used.push("(repli après : " + a.errs.map(e => e.split(" : ")[0]).join(", ") + ")");
+    if(a.errs && a.errs.length) used.push("(indisponible : " + a.errs.map(e => e.split(" : ")[0]).join(", ") + ")");
     if($("verif").checked && a.text.length > 600){
       wait.textContent = "Contre-vérification en cours";
-      let vp = store.get("max_verifprov", "same"); if(vp === "same") vp = a.used;
+      let vp = store.get("max_verifprov", "same"); if(vp === "same") vp = a.providers ? (a.providers.includes("gemini") ? "groq" : "gemini") : a.used;
       try{
         const v = await run(vp, VERIF(today()), [{role:"user", content:`QUESTION :\n${q}\n\nPROJET DE RÉPONSE :\n${a.text}`}], useWeb);
         msg.check = v.text; cost += v.cost; used.push("vérif. " + LABEL[v.used]);
