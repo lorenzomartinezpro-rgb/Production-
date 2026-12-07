@@ -4,7 +4,7 @@ const cors = (origin, env) => ({
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Vary": "Origin"
 });
 const json = (data,status=200,headers={}) => new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8",...headers}});
-function authorized(request,env){const token=(request.headers.get("Authorization")||"").replace(/^Bearer\\s+/i,"");return !!env.MAX_PASSWORD&&token===env.MAX_PASSWORD;}
+function authorized(request,env){const token=(request.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");return !!env.MAX_PASSWORD&&token===env.MAX_PASSWORD;}
 async function providerChat(provider,messages,env){
  const system=messages.find(m=>m.role==="system")?.content||"Tu es Max, assistant personnel. Réponds en français.";
  const history=messages.filter(m=>m.role!=="system");
@@ -26,7 +26,7 @@ async function providerChat(provider,messages,env){
   if(!env.ANTHROPIC_API_KEY)throw new Error("Clé Anthropic non configurée.");
   const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json","x-api-key":env.ANTHROPIC_API_KEY,"anthropic-version":"2023-06-01"},body:JSON.stringify({model:env.CLAUDE_MODEL||"claude-sonnet-4-5",max_tokens:8000,system,messages:history.map(m=>({role:m.role,content:m.content})),tools:[{type:"web_search_20250305",name:"web_search",max_uses:5}]})});
   const j=await r.json();if(!r.ok)throw new Error(j.error?.message||"Erreur Anthropic "+r.status);
-  const blocks=j.content||[];return {text:blocks.filter(b=>b.type==="text").map(b=>b.text).join("\\n"),provider,sources:blocks.flatMap(b=>(b.citations||[]).filter(c=>c.url).map(c=>({url:c.url,title:c.title||c.url})))};
+  const blocks=j.content||[];return {text:blocks.filter(b=>b.type==="text").map(b=>b.text).join("\n"),provider,sources:blocks.flatMap(b=>(b.citations||[]).filter(c=>c.url).map(c=>({url:c.url,title:c.title||c.url})))};
  }
  throw new Error("Moteur inconnu.");
 }
@@ -54,7 +54,7 @@ export default {async fetch(request,env){
    if(Array.isArray(b.messages)){await env.DB.prepare("DELETE FROM messages WHERE conversation_id=?").bind(id).run();for(const m of b.messages)await env.DB.prepare("INSERT INTO messages(conversation_id,role,content,created_at) VALUES(?,?,?,?)").bind(id,m.role,m.content,new Date().toISOString()).run();}
    return json({id,ok:true},200,headers);
   }
-  const match=url.pathname.match(/^\\/api\\/conversations\\/([a-f0-9-]+)$/i);
+  const match=url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)$/i);
   if(match&&request.method==="GET"){const {results}=await env.DB.prepare("SELECT role,content,created_at FROM messages WHERE conversation_id=? ORDER BY id").bind(match[1]).all();return json({messages:results},200,headers);}
   return json({error:"Route inconnue."},404,headers);
  }catch(e){return json({error:e.message||"Erreur serveur."},500,headers);}
