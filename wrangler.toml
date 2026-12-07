@@ -5,7 +5,7 @@ compatibility_date = "2026-12-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "max-memory"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "0b7a77e0-b207-41bb-b88e-a25c4cb26cc7"
 migrations_dir = "migrations"
 
 [vars]
