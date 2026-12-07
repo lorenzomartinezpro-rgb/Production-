@@ -82,7 +82,11 @@ dialog a{color:var(--acc)}
 
 <dialog id="dSet">
   <h3 style="margin-top:0">Réglages</h3>
-  <small>Les clés restent uniquement sur cet appareil.</small>
+  <small>Mode recommandé : API MAX sécurisée. Les clés des moteurs restent côté serveur.</small>
+  <h4>API MAX (Cloudflare Worker)</h4>
+  <input id="apiUrl" type="url" autocomplete="off" placeholder="https://max-api.xxx.workers.dev">
+  <input id="apiPassword" type="password" autocomplete="off" placeholder="Mot de passe MAX">
+  <small>Renseigne ces deux champs après le déploiement du Worker.</small>
 
   <h4>Google AI Studio — gratuit (Gemini, Gemma)</h4>
   <input id="kGoogle" type="password" autocomplete="off" placeholder="AIza...">
@@ -178,6 +182,7 @@ const store = {
   set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){ alert("Stockage impossible sur cet appareil."); } }
 };
 const cfg = k => ({
+  apiUrl: store.get("max_api_url",""), apiPassword: store.get("max_api_password",""),
   kGoogle: store.get("max_kgoogle",""), kGroq: store.get("max_kgroq",""), kClaude: store.get("max_key",""),
   mGemini: store.get("max_mgemini","") || "gemini-3.8-flash",
   mGemma: store.get("max_mgemma","") || "gemma-4-31b-it",
@@ -254,6 +259,17 @@ async function callGroq(system, history){
   return {text, sources:[], cost:0, searched:false};
 }
 
+async function callMaxAPI(system, history, providers){
+  const base=store.get("max_api_url","").replace(/\\/$/,"");
+  const password=store.get("max_api_password","");
+  if(!base||!password) throw new Error("Renseigne l’URL API MAX et le mot de passe dans Réglages.");
+  const response=await postJSON(base+"/api/chat",{Authorization:"Bearer "+password},{messages:[{role:"system",content:system},...history],providers});
+  const results=response.results||[];
+  const good=results.filter(x=>x.text);
+  if(!good.length) throw new Error(results.map(x=>x.provider+": "+x.error).join("\\n")||"Aucune réponse du serveur MAX.");
+  return {text:good.map(x=>"## "+(LABEL[x.provider]||x.provider)+"\\n\\n"+x.text).join("\\n\\n---\\n\\n"),sources:good.flatMap(x=>x.sources||[]),used:good.map(x=>x.provider).join("+"),searched:good.some(x=>(x.sources||[]).length>0),cost:0};
+}
+
 async function runOne(p, system, history, useWeb){
   if(p === "gemini") return callGoogle(cfg("mGemini"), system, history, useWeb, false);
   if(p === "gemma")  return callGoogle(cfg("mGemma"), system, history, false, true);
@@ -323,9 +339,9 @@ async function send(){
   try{
     const sys = SYSTEM(store.get("max_mem", DEFAULT_MEM), today());
     const history = cur.msgs.map(m => ({role: m.role, content: m.text}));
-    const a = await run(prov, sys, history, useWeb);
+    const a = cfg("apiUrl") ? await callMaxAPI(sys, history, prov === "free" ? ["gemini","groq"] : [prov === "claude-haiku-5-5" || prov === "claude-sonnet-5-5" || prov === "claude-opus-5-5" ? "anthropic" : prov]) : await run(prov, sys, history, useWeb);
     const msg = {role:"assistant", text:a.text, sources:a.sources};
-    let cost = a.cost, used = [LABEL[a.used]];
+    let cost = a.cost, used = [LABEL[a.used] || a.used];
     if(!a.searched) msg.warn = "Réponse sans recherche de sources : chaque chiffre et chaque référence est à vérifier.";
     if(a.errs && a.errs.length) used.push("(repli après : " + a.errs.map(e => e.split(" : ")[0]).join(", ") + ")");
     if($("verif").checked && a.text.length > 600){
@@ -374,6 +390,8 @@ $("bHist").onclick = openHist;
 $("bClose").onclick = () => $("dHist").close();
 $("bSet").onclick = openSet;
 $("bSave").onclick = () => {
+  store.set("max_api_url", $("apiUrl").value.trim());
+  store.set("max_api_password", $("apiPassword").value);
   store.set("max_kgoogle", $("kGoogle").value.trim());
   store.set("max_kgroq", $("kGroq").value.trim());
   store.set("max_key", $("kClaude").value.trim());
