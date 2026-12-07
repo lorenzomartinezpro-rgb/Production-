@@ -116,7 +116,7 @@ dialog a{color:var(--acc)}
 
   <h4>Noms des modèles gratuits</h4>
   <small>À changer seulement si un fournisseur renomme un modèle.</small>
-  <input id="mGemini" placeholder="gemini-3.8-flash">
+  <input id="mGemini" placeholder="gemini-2.5-flash">
   <input id="mGemma" placeholder="gemma-4-31b-it">
   <input id="mGroq" placeholder="openai/gpt-oss-120b">
 
@@ -183,7 +183,7 @@ const store = {
 const cfg = k => ({
   apiUrl: store.get("max_api_url",""), apiPassword: store.get("max_api_password",""),
   kGoogle: store.get("max_kgoogle",""), kGroq: store.get("max_kgroq",""), kClaude: store.get("max_key",""),
-  mGemini: store.get("max_mgemini","") || "gemini-3.8-flash",
+  mGemini: store.get("max_mgemini","") || "gemini-2.5-flash",
   mGemma: store.get("max_mgemma","") || "gemma-4-31b-it",
   mGroq: store.get("max_mgroq","") || "openai/gpt-oss-120b"
 })[k];
