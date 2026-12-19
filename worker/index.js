@@ -63,7 +63,7 @@ export default {async fetch(request,env){
    const successful=outputs.filter(x=>x.text);
    if(!successful.length)return json({error:"Les agents n’ont pas pu répondre.",agents:outputs},502,headers);
    const synthesisProvider=body.synthesisProvider&&configured.includes(body.synthesisProvider)?body.synthesisProvider:configured[0];
-   const synthesisPrompt="Tu es le coordinateur de MAX. Date : "+today+". Synthétise les analyses des agents ci-dessous en français. Distingue convergences, désaccords, points à vérifier et conclusion provisoire. Ne transforme jamais une hypothèse en certitude. Ne crée aucune référence juridique. Pour une question juridique/fiscale française, indique explicitement les sources qui restent à vérifier et le degré de certitude.\n\nQUESTION : "+question+"\n\nANALYSES :\n"+successful.map(x=>"### "+x.role+" ("+x.provider+")\n"+x.text).join("\n\n");
+   const synthesisPrompt="Tu es le coordinateur de MAX. Date : "+today+". Synthétise les analyses des agents ci-dessous en français. Distingue convergences, désaccords, points à vérifier et conclusion provisoire. Ne transforme jamais une hypothèse en certitude. Ne crée aucune référence juridique. Pour une question juridique/fiscale française, indique explicitement les sources qui restent à vérifier et le degré de certitude.\n\nCONTEXTE MAX : "+context+"\n\nHISTORIQUE :\n"+history.map(m=>m.role+": "+m.content).join("\n")+"\n\nQUESTION : "+question+"\n\nANALYSES :\n"+successful.map(x=>"### "+x.role+" ("+x.provider+")\n"+x.text).join("\n\n");
    let synthesis;
    try{synthesis=await providerChat(synthesisProvider,[{role:"user",content:synthesisPrompt}],env)}
    catch(e){return json({agents:outputs,error:"Synthèse indisponible : "+e.message},502,headers)}
