@@ -1,5 +1,5 @@
 const cors = (origin, env) => ({
-  "Access-Control-Allow-Origin": env.MAX_ORIGIN || origin || "*",
+  "Access-Control-Allow-Origin": origin && origin === (env.MAX_ORIGIN || "https://max-personal-9g4.pages.dev") ? origin : (env.MAX_ORIGIN || "https://max-personal-9g4.pages.dev"),
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Vary": "Origin"
 });
@@ -40,6 +40,35 @@ export default {async fetch(request,env){
  if(!authorized(request,env))return json({error:"Accès refusé. Mot de passe MAX incorrect."},401,headers);
  try{
   if(url.pathname==="/api/health")return json({ok:true,storage:!!env.DB,providers:{gemini:!!env.GOOGLE_API_KEY,groq:!!env.GROQ_API_KEY,anthropic:!!env.ANTHROPIC_API_KEY}},200,headers);
+  if(url.pathname==="/api/agents"&&request.method==="POST"){
+   const body=await request.json();
+   const question=String(body.question||"").trim();
+   const context=String(body.system||"Tu es MAX, assistant personnel. Réponds en français.").slice(0,12000);
+   const history=Array.isArray(body.history)?body.history.slice(-12).filter(m=>m&&["user","assistant"].includes(m.role)).map(m=>({role:m.role,content:String(m.content||"").slice(0,12000)})):[];
+   if(!question)return json({error:"Question vide."},400,headers);
+   const configured=["anthropic","gemini","groq"].filter(p=>p==="anthropic"?!!env.ANTHROPIC_API_KEY:p==="gemini"?!!env.GOOGLE_API_KEY:!!env.GROQ_API_KEY);
+   if(!configured.length)return json({error:"Aucun moteur IA configuré côté serveur."},503,headers);
+   const today=new Date().toISOString().slice(0,10);
+   const tasks=[
+    {name:"expert",role:"Expert technique",provider:configured.includes("anthropic")?"anthropic":configured[0],instruction:"Analyse le problème en profondeur. Pour les sujets français, distingue droit fiscal, comptabilité et droit social ; identifie les textes applicables, leur date d’entrée en vigueur, la doctrine BOFiP/URSSAF, la jurisprudence pertinente et les faits manquants. Priorise CGI, LPF, BOFiP, Légifrance et sources officielles. Ne fabrique aucune référence et indique ce qui doit être vérifié. Sépare les faits établis des hypothèses."},
+    {name:"contradicteur",role:"Contradicteur indépendant",provider:configured.includes("gemini")?"gemini":configured[configured.length-1],instruction:"Cherche les erreurs et contre-arguments dans l’analyse. Examine exceptions, jurisprudence contraire, risques de requalification et limites. Si une source n’est pas vérifiable, signale-le."},
+    {name:"reviseur",role:"Réviseur qualité",provider:configured.includes("groq")?"groq":configured[0],instruction:"Révise comme un associé de cabinet. Vérifie la cohérence logique, les hypothèses, les dates, les calculs et la distinction fiscal/comptable/social. Signale tout point non démontré."}
+   ];
+   const unique=[];const used=new Set();
+   for(const t of tasks){if(!used.has(t.provider)){used.add(t.provider);unique.push(t)}}
+   const outputs=await Promise.all(unique.map(async t=>{
+    try{const r=await providerChat(t.provider,[{role:"system",content:context+"\n\nTu es "+t.role+". Date du jour : "+today+". "+t.instruction+" Réponds en français, de manière structurée et concise."},...history,{role:"user",content:question}],env);return {agent:t.name,role:t.role,provider:t.provider,text:r.text,sources:r.sources||[]}}
+    catch(e){return {agent:t.name,role:t.role,provider:t.provider,error:e.message}}
+   }));
+   const successful=outputs.filter(x=>x.text);
+   if(!successful.length)return json({error:"Les agents n’ont pas pu répondre.",agents:outputs},502,headers);
+   const synthesisProvider=body.synthesisProvider&&configured.includes(body.synthesisProvider)?body.synthesisProvider:(configured.length>1?configured[configured.length-1]:configured[0]);
+   const synthesisPrompt="Tu es le coordinateur de MAX. Date : "+today+". Synthétise les analyses des agents ci-dessous en français. Distingue convergences, désaccords, points à vérifier et conclusion provisoire. Ne transforme jamais une hypothèse en certitude. Ne crée aucune référence juridique. Pour une question juridique/fiscale française, indique explicitement les sources qui restent à vérifier et le degré de certitude.\n\nCONTEXTE MAX : "+context+"\n\nHISTORIQUE :\n"+history.map(m=>m.role+": "+m.content).join("\n")+"\n\nQUESTION : "+question+"\n\nANALYSES :\n"+successful.map(x=>"### "+x.role+" ("+x.provider+")\n"+x.text).join("\n\n");
+   let synthesis;
+   try{synthesis=await providerChat(synthesisProvider,[{role:"user",content:synthesisPrompt}],env)}
+   catch(e){return json({agents:outputs,error:"Synthèse indisponible : "+e.message},502,headers)}
+   return json({mode:"multi-agent",synthesis:synthesis.text,synthesisProvider,agents:outputs,sources:[...new Map([...successful.flatMap(x=>x.sources||[]),...(synthesis.sources||[])].map(s=>[s.url,s])).values()]},200,headers);
+  }
   if(url.pathname==="/api/chat"&&request.method==="POST"){
    const body=await request.json(),messages=body.messages||[];if(!messages.length)return json({error:"Conversation vide."},400,headers);
    const providers=body.providers||[body.provider||"gemini"];

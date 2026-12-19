@@ -258,6 +258,15 @@ async function callGroq(system, history){
   return {text, sources:[], cost:0, searched:false};
 }
 
+async function callMaxAgents(question,system,history){
+  const base=store.get("max_api_url","").replace(/\/$/,"");
+  const password=store.get("max_api_password","");
+  if(!base||!password) throw new Error("Renseigne l’URL API MAX et le mot de passe dans Réglages.");
+  const response=await postJSON(base+"/api/agents",{Authorization:"Bearer "+password},{question,system,history});
+  const agents=(response.agents||[]).map(x=>x.role+" ("+x.provider+")"+(x.error?" : "+x.error:"")).join(" · ");
+  return {text:response.synthesis||"Aucune synthèse produite.",sources:response.sources||[],used:"MAX multi-agents",providers:(response.agents||[]).filter(x=>x.text).map(x=>x.provider),searched:(response.sources||[]).length>0,cost:0,errs:[],agentMeta:agents};
+}
+
 async function callMaxAPI(system, history, providers){
   const base=store.get("max_api_url","").replace(/\/$/,"");
   const password=store.get("max_api_password","");
@@ -381,10 +390,11 @@ async function send(){
     const sys = SYSTEM(store.get("max_mem", DEFAULT_MEM), today());
     const history = cur.msgs.map(m => ({role: m.role, content: m.text}));
     const apiProviders = prov === "free" ? ["gemini","groq"] : (prov.startsWith("claude-") ? ["anthropic"] : [prov]);
-    const a = cfg("apiUrl") ? await callMaxAPI(sys, history, apiProviders) : (prov === "free" ? await runMulti(sys, history, useWeb) : await run(prov, sys, history, useWeb));
+    const a = cfg("apiUrl") ? (prov === "free" ? await callMaxAgents(q,sys,history.slice(0,-1)) : await callMaxAPI(sys, history, apiProviders)) : (prov === "free" ? await runMulti(sys, history, useWeb) : await run(prov, sys, history, useWeb));
     const msg = {role:"assistant", text:a.text, sources:a.sources};
     let cost = a.cost, used = [LABEL[a.used] || a.used];
     if(!a.searched) msg.warn = "Réponse sans recherche de sources : chaque chiffre et chaque référence est à vérifier.";
+    if(a.agentMeta) msg.meta = a.agentMeta;
     if(a.errs && a.errs.length) used.push("(indisponible : " + a.errs.map(e => e.split(" : ")[0]).join(", ") + ")");
     if($("verif").checked && a.text.length > 600){
       wait.textContent = "Contre-vérification en cours";
@@ -395,7 +405,7 @@ async function send(){
         for(const s of v.sources) if(!msg.sources.find(x => x.url === s.url)) msg.sources.push(s);
       }catch(e){ msg.check = "**Contre-vérification impossible** : " + e.message; }
     }
-    msg.meta = used.join(" · ") + " · " + costTxt(cost);
+    msg.meta = used.join(" · ") + (a.agentMeta ? " · Agents : " + a.agentMeta : "") + " · " + costTxt(cost);
     cur.msgs.push(msg);
   }catch(e){
     cur.msgs.push({role:"assistant", text:"⚠️ " + e.message.replace(/\n/g, "  \n")});
