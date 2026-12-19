@@ -50,7 +50,7 @@ export default {async fetch(request,env){
    if(!configured.length)return json({error:"Aucun moteur IA configuré côté serveur."},503,headers);
    const today=new Date().toISOString().slice(0,10);
    const tasks=[
-    {name:"expert",role:"Expert technique",provider:configured.includes("anthropic")?"anthropic":configured[0],instruction:"Analyse le problème en profondeur. Identifie les règles applicables, les faits manquants, les calculs et les sources officielles nécessaires. Ne fabrique aucune référence. Sépare les faits établis des hypothèses."},
+    {name:"expert",role:"Expert technique",provider:configured.includes("anthropic")?"anthropic":configured[0],instruction:"Analyse le problème en profondeur. Pour les sujets français, distingue droit fiscal, comptabilité et droit social ; identifie les textes applicables, leur date d’entrée en vigueur, la doctrine BOFiP/URSSAF, la jurisprudence pertinente et les faits manquants. Priorise CGI, LPF, BOFiP, Légifrance et sources officielles. Ne fabrique aucune référence et indique ce qui doit être vérifié. Sépare les faits établis des hypothèses."},
     {name:"contradicteur",role:"Contradicteur indépendant",provider:configured.includes("gemini")?"gemini":configured[configured.length-1],instruction:"Cherche les erreurs et contre-arguments dans l’analyse. Examine exceptions, jurisprudence contraire, risques de requalification et limites. Si une source n’est pas vérifiable, signale-le."},
     {name:"reviseur",role:"Réviseur qualité",provider:configured.includes("groq")?"groq":configured[0],instruction:"Révise comme un associé de cabinet. Vérifie la cohérence logique, les hypothèses, les dates, les calculs et la distinction fiscal/comptable/social. Signale tout point non démontré."}
    ];
@@ -62,7 +62,7 @@ export default {async fetch(request,env){
    }));
    const successful=outputs.filter(x=>x.text);
    if(!successful.length)return json({error:"Les agents n’ont pas pu répondre.",agents:outputs},502,headers);
-   const synthesisProvider=body.synthesisProvider&&configured.includes(body.synthesisProvider)?body.synthesisProvider:configured[0];
+   const synthesisProvider=body.synthesisProvider&&configured.includes(body.synthesisProvider)?body.synthesisProvider:(configured.length>1?configured[configured.length-1]:configured[0]);
    const synthesisPrompt="Tu es le coordinateur de MAX. Date : "+today+". Synthétise les analyses des agents ci-dessous en français. Distingue convergences, désaccords, points à vérifier et conclusion provisoire. Ne transforme jamais une hypothèse en certitude. Ne crée aucune référence juridique. Pour une question juridique/fiscale française, indique explicitement les sources qui restent à vérifier et le degré de certitude.\n\nCONTEXTE MAX : "+context+"\n\nHISTORIQUE :\n"+history.map(m=>m.role+": "+m.content).join("\n")+"\n\nQUESTION : "+question+"\n\nANALYSES :\n"+successful.map(x=>"### "+x.role+" ("+x.provider+")\n"+x.text).join("\n\n");
    let synthesis;
    try{synthesis=await providerChat(synthesisProvider,[{role:"user",content:synthesisPrompt}],env)}
