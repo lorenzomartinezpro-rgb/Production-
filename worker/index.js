@@ -1,5 +1,5 @@
 const cors = (origin, env) => ({
-  "Access-Control-Allow-Origin": env.MAX_ORIGIN || origin || "*",
+  "Access-Control-Allow-Origin": origin && origin === (env.MAX_ORIGIN || "https://max-personal-9g4.pages.dev") ? origin : (env.MAX_ORIGIN || "https://max-personal-9g4.pages.dev"),
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Vary": "Origin"
 });
