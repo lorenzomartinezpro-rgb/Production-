@@ -396,7 +396,7 @@ async function send(){
         for(const s of v.sources) if(!msg.sources.find(x => x.url === s.url)) msg.sources.push(s);
       }catch(e){ msg.check = "**Contre-vérification impossible** : " + e.message; }
     }
-    msg.meta = used.join(" · ") + " · " + costTxt(cost);
+    msg.meta = used.join(" · ") + (a.agentMeta ? " · Agents : " + a.agentMeta : "") + " · " + costTxt(cost);
     cur.msgs.push(msg);
   }catch(e){
     cur.msgs.push({role:"assistant", text:"⚠️ " + e.message.replace(/\n/g, "  \n")});
