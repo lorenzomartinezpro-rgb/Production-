@@ -43,6 +43,8 @@ export default {async fetch(request,env){
   if(url.pathname==="/api/agents"&&request.method==="POST"){
    const body=await request.json();
    const question=String(body.question||"").trim();
+   const context=String(body.system||"Tu es MAX, assistant personnel. Réponds en français.").slice(0,12000);
+   const history=Array.isArray(body.history)?body.history.slice(-12).filter(m=>m&&["user","assistant"].includes(m.role)).map(m=>({role:m.role,content:String(m.content||"").slice(0,12000)})):[];
    if(!question)return json({error:"Question vide."},400,headers);
    const configured=["anthropic","gemini","groq"].filter(p=>p==="anthropic"?!!env.ANTHROPIC_API_KEY:p==="gemini"?!!env.GOOGLE_API_KEY:!!env.GROQ_API_KEY);
    if(!configured.length)return json({error:"Aucun moteur IA configuré côté serveur."},503,headers);
@@ -55,7 +57,7 @@ export default {async fetch(request,env){
    const unique=[];const used=new Set();
    for(const t of tasks){if(!used.has(t.provider)){used.add(t.provider);unique.push(t)}}
    const outputs=await Promise.all(unique.map(async t=>{
-    try{const r=await providerChat(t.provider,[{role:"system",content:"Tu es "+t.role+". Date du jour : "+today+". "+t.instruction+" Réponds en français, de manière structurée et concise."},{role:"user",content:question}],env);return {agent:t.name,role:t.role,provider:t.provider,text:r.text,sources:r.sources||[]}}
+    try{const r=await providerChat(t.provider,[{role:"system",content:context+"\n\nTu es "+t.role+". Date du jour : "+today+". "+t.instruction+" Réponds en français, de manière structurée et concise."},...history,{role:"user",content:question}],env);return {agent:t.name,role:t.role,provider:t.provider,text:r.text,sources:r.sources||[]}}
     catch(e){return {agent:t.name,role:t.role,provider:t.provider,error:e.message}}
    }));
    const successful=outputs.filter(x=>x.text);
