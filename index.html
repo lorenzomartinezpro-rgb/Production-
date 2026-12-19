@@ -258,7 +258,16 @@ async function callGroq(system, history){
   return {text, sources:[], cost:0, searched:false};
 }
 
-async function callMaxAgents(question){\n  const base=store.get("max_api_url","").replace(/\\/$/,"");\n  const password=store.get("max_api_password","");\n  if(!base||!password) throw new Error("Renseigne l’URL API MAX et le mot de passe dans Réglages.");\n  const response=await postJSON(base+"/api/agents",{Authorization:"Bearer "+password},{question});\n  const agents=(response.agents||[]).map(x=>x.role+" ("+x.provider+")"+(x.error?" : "+x.error:"")).join(" · ");\n  return {text:response.synthesis||"Aucune synthèse produite.",sources:response.sources||[],used:"MAX multi-agents",providers:(response.agents||[]).filter(x=>x.text).map(x=>x.provider),searched:(response.sources||[]).length>0,cost:0,errs:[],agentMeta:agents};\n}\n\nasync function callMaxAPI(system, history, providers){
+async function callMaxAgents(question){
+  const base=store.get("max_api_url","").replace(/\/$/,"");
+  const password=store.get("max_api_password","");
+  if(!base||!password) throw new Error("Renseigne l’URL API MAX et le mot de passe dans Réglages.");
+  const response=await postJSON(base+"/api/agents",{Authorization:"Bearer "+password},{question});
+  const agents=(response.agents||[]).map(x=>x.role+" ("+x.provider+")"+(x.error?" : "+x.error:"")).join(" · ");
+  return {text:response.synthesis||"Aucune synthèse produite.",sources:response.sources||[],used:"MAX multi-agents",providers:(response.agents||[]).filter(x=>x.text).map(x=>x.provider),searched:(response.sources||[]).length>0,cost:0,errs:[],agentMeta:agents};
+}
+
+async function callMaxAPI(system, history, providers){
   const base=store.get("max_api_url","").replace(/\/$/,"");
   const password=store.get("max_api_password","");
   if(!base||!password) throw new Error("Renseigne l’URL API MAX et le mot de passe dans Réglages.");
